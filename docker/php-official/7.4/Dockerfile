@@ -6,6 +6,8 @@
 
 FROM php:7.4-fpm-buster
 
+ARG TARGETARCH
+
 LABEL maintainer=info@webdevops.io \
       vendor=WebDevOps.io \
       io.webdevops.layout=8 \
@@ -32,6 +34,15 @@ COPY --from=webdevops/toolbox /baselayout/usr/local/bin/* /usr/local/bin/
 
 
 COPY conf/ /opt/docker/
+
+RUN set -x \
+    && printf 'Acquire::Check-Valid-Until "false";\n' > /etc/apt/apt.conf.d/99archive \
+    && sed -ri \
+        -e 's#deb.debian.org/debian-security#archive.debian.org/debian-security#g' \
+        -e 's#security.debian.org/debian-security#archive.debian.org/debian-security#g' \
+        -e 's#deb.debian.org/debian#archive.debian.org/debian#g' \
+        -e 's#security.debian.org/debian#archive.debian.org/debian#g' \
+        /etc/apt/sources.list
 
 RUN set -x \
     # Init bootstrap
@@ -145,7 +156,6 @@ RUN set -x \
     && PHP_OPENSSL=yes docker-php-ext-configure imap --with-kerberos --with-imap-ssl \
     && docker-php-ext-install \
         bcmath \
-        amqp \
         bz2 \
         calendar \
         exif \
@@ -171,23 +181,27 @@ RUN set -x \
         xsl \
         zip \
         gd \
-        opcache \
+        opcache
+
+RUN set -x \
     # Install extensions for PHP 7.x
-    && pecl install apcu \
-    && printf "no --disable-memcached-sasl\n" | pecl install memcached \
+    && pecl install apcu-5.1.24 \
+    && printf "no --disable-memcached-sasl\n" | pecl install memcached-3.2.0 \
     && echo extension=memcached.so > /usr/local/etc/php/conf.d/memcached.ini \
     # Install vips (only works with PHP >= 7.0)
-    && printf "\n" | pecl install vips \
+    && printf "\n" | pecl install vips-1.0.13 \
     && echo extension=vips.so > /usr/local/etc/php/conf.d/vips.ini \
-    && pecl install redis \
-    && pecl install mongodb \
-    && pecl install imagick \
-    && pecl install amqp \
+    && pecl install redis-6.1.0 \
+    && pecl install mongodb-1.20.1 \
+    && pecl install imagick-3.7.0 \
+    && pecl install amqp-1.11.0 \
     && echo extension=apcu.so > /usr/local/etc/php/conf.d/apcu.ini \
     && echo extension=redis.so > /usr/local/etc/php/conf.d/redis.ini \
     && echo extension=imagick.so > /usr/local/etc/php/conf.d/imagick.ini \
     && echo extension=mongodb.so > /usr/local/etc/php/conf.d/mongodb.ini \
-    && echo extension=amqp.so > /usr/local/etc/php/conf.d/amqp.ini \
+    && echo extension=amqp.so > /usr/local/etc/php/conf.d/amqp.ini
+
+RUN set -x \
     # Uninstall dev and header packages
     && apt-get purge -y -f --force-yes \
         libc-client-dev \
@@ -216,6 +230,10 @@ RUN set -x \
     && docker-service enable syslog \
     && docker-service enable cron \
     && docker-run-bootstrap \
+    && if [ "${TARGETARCH}" != "amd64" ]; then \
+        rm -f /usr/local/etc/php/conf.d/00-ioncube.ini \
+              /usr/local/lib/php/extensions/no-debug-non-zts-20190902/ioncube_loader_lin_7.4.so; \
+    fi \
     && docker-image-cleanup
 
 WORKDIR /
